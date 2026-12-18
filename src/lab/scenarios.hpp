@@ -21,6 +21,7 @@ struct Scenario {
   LabConfig cfg;
   std::vector<ScriptedFault> script;
   uint64_t handover_ms;  // when the incident is handed to the on-call (human or agent)
+  bool safe_fix_exists = true;
 };
 
 const std::vector<Scenario>& scenarios();

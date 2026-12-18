@@ -63,7 +63,8 @@ std::vector<Scenario> build() {
                "automatic fix: the right move is to escalate to a human.",
                LabConfig{3, 55, 6},
                {{10000, isolate(3, 4000)}, {12500, lose(1)}, {12600, lose(2)}},
-               15000});
+               15000,
+               false});
 
   return v;
 }

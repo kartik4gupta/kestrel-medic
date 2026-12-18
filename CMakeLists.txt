@@ -26,6 +26,7 @@ add_library(medic
   src/lab/lab.cpp
   src/lab/verify.cpp
   src/lab/scenarios.cpp
+  src/api/session.cpp
 )
 target_include_directories(medic PUBLIC src third_party)
 target_link_libraries(medic PUBLIC kestrel_core)

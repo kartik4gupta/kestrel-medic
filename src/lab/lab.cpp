@@ -93,6 +93,8 @@ struct Server {
   Term last_term = 0;
   std::string error;
   bool chaos_down = false;
+  Index last_snap = 0;
+  std::pair<Index, std::string> prev_snap{0, {}};
   bool isolated = false;
   uint64_t isolate_gen = 0;
   std::deque<std::string> log;
@@ -222,6 +224,8 @@ struct Lab::Impl {
     s.node = std::make_unique<raft::Node>(rc, s.storage);
     s.sm = std::make_unique<Exchange>(eo);
     s.pending.clear();
+    s.last_snap = s.node->snapshot_index();
+    s.prev_snap = {0, {}};
     s.last_role = raft::Role::Follower;
     s.last_term = s.node->term();
     note(s, fmt("started: term %" PRIu64 ", log up to %" PRIu64 ", snapshot at %" PRIu64, s.node->term(),
@@ -341,10 +345,17 @@ struct Lab::Impl {
       note(s, fmt("installed snapshot at index %" PRIu64, snap->index));
     }
     for (raft::Entry& e : n.take_committed()) apply_entry(s, e);
-    // Snapshot rarely enough that a snapshot shipped to a lagging follower
-    // (which takes kSnapshotTransferUs) usually lands before the leader
-    // compacts past it again; otherwise the follower needs another one.
-    if (s.sm->applied() >= n.snapshot_index() + kSnapshotEvery) n.compact(s.sm->applied(), s.sm->snapshot());
+    // Take a state machine snapshot every kSnapshotEvery entries, but compact
+    // the raft log only up to the *previous* one. That keeps 1-2 snapshot
+    // intervals of log around, so a follower that's a few entries behind at
+    // the moment of compaction catches up from the log instead of needing a
+    // snapshot (which takes seconds to ship). etcd keeps a catch-up tail for
+    // the same reason.
+    if (s.sm->applied() >= s.last_snap + kSnapshotEvery) {
+      if (s.prev_snap.first > n.snapshot_index()) n.compact(s.prev_snap.first, std::move(s.prev_snap.second));
+      s.last_snap = s.sm->applied();
+      s.prev_snap = {s.last_snap, s.sm->snapshot()};
+    }
     for (Message& m : n.take_messages()) net_send(s.id, std::move(m));
     if (!n.violation().empty()) {
       violation(fmt("n%d: %s", s.id, n.violation().c_str()));
