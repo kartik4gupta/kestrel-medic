@@ -2,7 +2,7 @@
 
 An on-call agent for a Raft cluster that is not allowed to touch the cluster until its fix has survived dozens of possible futures in a simulator.
 
-**[Try it in your browser](https://kestrel-medic-top-gun8.vercel.app)**: break a cluster, call the medic, watch the check. Nothing to install. The AI agent takes your own free-tier key (Gemini, Groq or OpenRouter), which never leaves your tab except to go to the provider.
+**[Try it in your browser](https://kestrel-medic.vercel.app)**: break a cluster, call the medic, watch the check. Nothing to install. The AI agent takes your own free-tier key (Gemini, Groq or OpenRouter), which never leaves your tab except to go to the provider.
 
 ![The safety check blocking "wipe n3 and let it rejoin": safe in every random future, but if n1 dies right after, 94 acknowledged orders are gone](docs/blocked.png)
 
@@ -112,6 +112,8 @@ node eval/llm_plumbing_test.mjs
 node eval/run.mjs --runs 16
 python3 -m http.server -d web                  # then open localhost:8000
 ```
+
+The live site is `web/` as static files plus `api/llm.js`. The deployed `index.html` carries a `<base>` pointing at this repo on jsDelivr, pinned to a commit, so the page, its scripts and `lab.wasm` always come from one exact version of the code.
 
 C++20, no dependencies beyond the vendored kestrel sources and nlohmann/json. The web side is plain ES modules, with no framework or build step.
 
