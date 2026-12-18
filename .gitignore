@@ -1,0 +1,8 @@
+build/
+build-*/
+web/dist/
+web/node_modules/
+web/public/lab.wasm
+.cache/
+*.swp
+.vercel
