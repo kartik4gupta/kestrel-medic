@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>kestrel-medic: an on-call agent that tests its fix before it touches your cluster</title>
+  <meta name="description" content="Break a Raft cluster, call the medic, and watch every proposed fix get tested against dozens of possible futures in a deterministic simulator before it runs.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M0 9h4l2-6 3 10 2-4h5' fill='none' stroke='%23C42B2B' stroke-width='2'/%3E%3C/svg%3E">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <h1>kestrel-medic</h1>
+      <p>An on-call agent for a Raft cluster that tests every fix against dozens of possible futures before it touches anything.</p>
+    </div>
+    <nav class="links">
+      <a href="https://github.com/kartik4gupta/kestrel-medic">Source</a>
+      <a href="https://github.com/kartik4gupta/kestrel">The cluster it runs (kestrel)</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="incidents" aria-label="Pick an incident">
+      <div class="tabs" role="tablist" id="tabs"></div>
+    </section>
+
+    <section class="pager" id="pager" aria-live="polite">
+      <div class="pager-text">
+        <span class="pager-state" id="pager-state">Loading the cluster…</span>
+        <span class="pager-alert" id="pager-alert"></span>
+      </div>
+      <div class="clock">
+        <span id="clock" class="num">0.0s</span>
+        <button type="button" id="pause" class="quiet">Pause</button>
+        <label class="speed">Speed
+          <select id="speed">
+            <option value="0.5">½×</option>
+            <option value="1" selected>1×</option>
+            <option value="3">3×</option>
+          </select>
+        </label>
+      </div>
+    </section>
+
+    <section class="ward" id="ward" aria-label="Cluster nodes"></section>
+
+    <section class="vitals" aria-label="Cluster vitals">
+      <div><span class="k">Leader</span><span class="v num" id="v-leader">–</span></div>
+      <div><span class="k">Orders acknowledged per second</span><span class="v num" id="v-rate">0</span></div>
+      <div><span class="k">Orders acknowledged in total</span><span class="v num" id="v-total">0</span></div>
+      <div><span class="k">Safety violations</span><span class="v num" id="v-viol">0</span></div>
+    </section>
+    <div class="violations" id="violations" hidden></div>
+
+    <section class="work">
+      <div class="medic">
+        <h2>The medic</h2>
+        <div class="who" role="radiogroup" aria-label="Who is on call">
+          <label><input type="radio" name="agent" value="runbook" checked> <span><b>Runbook</b> A careful script written by someone who knows Raft.</span></label>
+          <label><input type="radio" name="agent" value="naive"> <span><b>Hurried human</b> "Wipe what's broken and rejoin it." Still has to pass the safety check.</span></label>
+          <label><input type="radio" name="agent" value="naive-ungated"> <span><b>Hurried human, no safety check</b> Same plan, and it runs even when the check says no. See what the check prevents.</span></label>
+          <label><input type="radio" name="agent" value="llm"> <span><b>AI model</b> Any OpenAI-compatible model, with your own key. Free tiers work.</span></label>
+        </div>
+
+        <details class="llm" id="llm-settings">
+          <summary>Model settings</summary>
+          <div class="llm-grid">
+            <label>Provider
+              <select id="provider"></select>
+            </label>
+            <label>Model
+              <input id="model" type="text" autocomplete="off" spellcheck="false">
+            </label>
+            <label class="wide">API key
+              <input id="apikey" type="password" autocomplete="off" spellcheck="false" placeholder="Stays in this tab; sent only to the provider">
+            </label>
+            <label class="wide" id="baseurl-row" hidden>Base URL
+              <input id="baseurl" type="text" autocomplete="off" spellcheck="false" placeholder="https://…/v1">
+            </label>
+            <label class="check wide"><input type="checkbox" id="relay"> Send through this site's relay (for providers that block browser requests). The relay forwards the request and keeps nothing.</label>
+          </div>
+          <p class="hint" id="keyhint"></p>
+        </details>
+
+        <button type="button" id="call" class="primary">Call the medic</button>
+        <ol class="transcript" id="transcript" aria-live="polite"></ol>
+      </div>
+
+      <div class="gate">
+        <h2>Safety check</h2>
+        <p class="gate-idle" id="gate-idle">When the medic proposes a fix, it runs here first. The cluster is replayed exactly up to this moment, the fix is applied, and then dozens of different futures play out: random crashes and partitions, plus the worst cases (every partition heals at once, each node dies the instant the fix finishes). The fix is allowed only if no future loses an acknowledged order, elects two leaders, or fails to recover.</p>
+        <div id="checks"></div>
+      </div>
+    </section>
+
+    <section class="breakit">
+      <h2>Break it yourself</h2>
+      <p>Pick a healthy cluster to start from, or break the current one further. Then call the medic.</p>
+      <div class="break-grid" id="break"></div>
+    </section>
+
+    <section class="about">
+      <h2>What's real here</h2>
+      <p>The nodes run kestrel's actual C++ Raft and matching engine, compiled to WebAssembly and running in your browser. The cluster lives in a deterministic simulator, so any moment can be rebuilt exactly by replaying what happened before it. That is what lets the safety check try a fix in many futures without touching the cluster you're watching. Snapshot transfer is modelled as taking about three seconds, as it would for a real dataset, because that window is what makes "just wipe it" dangerous.</p>
+      <p>While the medic works, the cluster's clock is paused so the check and the cluster stay in step. The safety gate lives inside the WebAssembly lab, below the agent: execute only runs the exact plan that was approved for the cluster as it is now.</p>
+    </section>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
