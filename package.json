@@ -1,0 +1,10 @@
+{
+  "name": "kestrel-medic",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:wasm": "scripts/build_wasm.sh",
+    "eval": "node eval/run.mjs",
+    "test": "node eval/llm_plumbing_test.mjs"
+  }
+}
