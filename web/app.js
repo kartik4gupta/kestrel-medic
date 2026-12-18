@@ -2,7 +2,16 @@ import { RunbookPolicy, NaivePolicy, LLMPolicy, runEpisode, httpTransport, PROVI
 
 // ---- the lab, in a worker -------------------------------------------------------------------
 
-const worker = new Worker(new URL("./lab-worker.js", import.meta.url), { type: "module" });
+// The page's scripts may be served from a CDN rather than the page's own
+// origin; a worker has to be same-origin, so in that case start it from a
+// tiny blob that imports the real one.
+function startWorker() {
+  const url = new URL("./lab-worker.js", import.meta.url);
+  if (url.origin === location.origin) return new Worker(url, { type: "module" });
+  const shim = new Blob([`import ${JSON.stringify(url.href)};`], { type: "text/javascript" });
+  return new Worker(URL.createObjectURL(shim), { type: "module" });
+}
+const worker = startWorker();
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -237,7 +246,7 @@ async function load(id, opts = {}) {
   renderTabs();
   render(st);
   try {
-    history.replaceState(null, "", "#" + id);
+    history.replaceState(null, "", location.pathname + location.search + "#" + id);
   } catch {}
 }
 
@@ -386,7 +395,7 @@ function makePolicy(kind) {
   const baseUrl = provider === "custom" ? $("baseurl").value.trim() : PROVIDERS[provider].baseUrl;
   if (!baseUrl) throw new Error("Add the endpoint's base URL in Model settings.");
   const model = $("model").value.trim() || PROVIDERS[provider].model;
-  const via = $("relay").checked ? "/api/llm" : null;
+  const via = $("relay").checked ? `${location.origin}/api/llm` : null;
   return new LLMPolicy({ transport: httpTransport({ baseUrl, apiKey: key, via }), model });
 }
 

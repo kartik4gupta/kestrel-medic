@@ -1,0 +1,30 @@
+name: ci
+on: [push, pull_request]
+
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: build
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4
+      - name: tests
+        run: ./build/medic-tests
+
+  wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: wasi-sdk
+        run: |
+          curl -sSL https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-25/wasi-sdk-25.0-x86_64-linux.tar.gz | tar xz -C /opt
+          echo "WASI_SDK=/opt/wasi-sdk-25.0-x86_64-linux" >> $GITHUB_ENV
+      - name: build lab.wasm
+        run: scripts/build_wasm.sh
+      - name: model agent plumbing (scripted fake model, no key)
+        run: node eval/llm_plumbing_test.mjs
+      - name: eval
+        run: node eval/run.mjs --runs 16 | tee eval.md && ! grep -q "| runbook | executed an UNSAFE" eval.md
